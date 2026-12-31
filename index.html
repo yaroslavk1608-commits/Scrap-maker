@@ -2443,21 +2443,25 @@ $('start').onclick=()=>{panel.hidden=false;tab(0)};
 $('sback').onclick=()=>panel.hidden=true}
 
 // ===== сетевая игра =====
-let net=null;const others=new Map();
-function leaveNet(){if(net){net.onclose=null;net.close();net=null}others.forEach(o=>scene.remove(o));others.clear()}
+let net=null,retry=0,tries=0;const others=new Map();
+function leaveNet(){clearTimeout(retry);if(net){net.onclose=null;net.close();net=null}others.forEach(o=>scene.remove(o));others.clear()}
 function avatar(name){const g=new T.Group(),m=c=>new T.MeshStandardMaterial({color:c,roughness:.8}),
  part=(w,h,d,c,x,y,z=0)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),m(c));o.position.set(x,y,z);o.castShadow=true;g.add(o)};
  for(const x of[-.13,.13])part(.2,.8,.22,0x2b2b30,x,.4);part(.52,.66,.3,0x8a2f22,0,1.13);for(const x of[-.34,.34])part(.14,.64,.18,0x8a2f22,x,1.13);part(.28,.28,.28,0xc99672,0,1.62);part(.2,.05,.02,0x111111,0,1.65,-.15);
  const c=document.createElement('canvas');c.width=256;c.height=64;const q=c.getContext('2d');q.font='bold 34px sans-serif';q.textAlign='center';q.fillStyle='#fff';q.fillText(name,128,44);
  const tag=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));tag.scale.set(1.2,.3,1);tag.position.y=2;g.add(tag);scene.add(g);return g}
 function joinNet(){leaveNet();if(!location.protocol.startsWith('http')){alert('Откройте игру по адресу вашего сервера на Render');return}
- $('solo').click();
+ $('solo').click();tries=0;openNet()}
+function openNet(){
  const ws=net=new WebSocket((location.protocol=='https:'?'wss://':'ws://')+location.host);
- ws.onopen=()=>notify('Подключено: 181 Devblog #1');
+ ws.onopen=()=>{tries=0;notify('Подключено: 181 Devblog #1')};
  ws.onmessage=e=>{const seen=new Set();for(const p of JSON.parse(e.data)){seen.add(p.id);let o=others.get(p.id);
    if(!o){o=avatar(p.n);o.position.set(p.x,p.y,p.z);others.set(p.id,o)}o.userData.to=p}
   others.forEach((o,id)=>{if(!seen.has(id)){scene.remove(o);others.delete(id)}})};
- ws.onclose=e=>{leaveNet();notify(e.code==4000?'Сервер заполнен':'Соединение с сервером потеряно')}}
+ ws.onclose=e=>{leaveNet();if(e.code==4000)return notify('Сервер заполнен');
+  if(state=='menu')return;if(++tries>20)return notify('Не удалось подключиться к серверу');
+  if(tries==1)notify('Связь потеряна, переподключаюсь…');
+  retry=setTimeout(()=>{if(state!='menu')openNet()},Math.min(1000*tries,5000))}}
 for(const i of['solo','train'])$(i).addEventListener('click',leaveNet);
 let netT=0;setInterval(()=>{if(!net)return;if(state=='menu')return leaveNet();
  others.forEach(o=>{const p=o.userData.to;o.position.lerp(new T.Vector3(p.x,p.y,p.z),.4);o.rotation.y=p.a});
